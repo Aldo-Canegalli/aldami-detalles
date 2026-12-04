@@ -831,6 +831,8 @@ export default function StorefrontPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
               {filteredProducts.map((product) => {
                 const isFav = wishlist.includes(product.id);
+                const stockCount = Math.max(0, Math.floor(Number(product.stock ?? 0)));
+                const isOutOfStock = stockCount <= 0;
 
                 return (
                   <article
@@ -845,18 +847,22 @@ export default function StorefrontPage() {
                       <img
                         src={product.image_url}
                         alt={product.name}
-                        className="product-card-img w-full h-full object-cover"
+                        className={`product-card-img w-full h-full object-cover ${
+                          isOutOfStock ? 'opacity-75 grayscale-[15%]' : ''
+                        }`}
                       />
 
-                      {product.badge && (
+                      {(isOutOfStock || product.badge) && (
                         <span
                           className={`absolute top-3.5 left-3.5 px-3 py-1 rounded-full backdrop-blur-sm text-[11px] font-semibold tracking-wide ${
-                            product.is_special_price
-                              ? 'gold-gradient-bg text-white shadow-sm'
-                              : 'bg-white/95 border border-[#ECE6DC] text-[#222222]'
+                            isOutOfStock
+                              ? 'bg-[#222222]/90 text-white'
+                              : product.is_special_price
+                                ? 'gold-gradient-bg text-white shadow-sm'
+                                : 'bg-white/95 border border-[#ECE6DC] text-[#222222]'
                           }`}
                         >
-                          {product.badge}
+                          {isOutOfStock ? 'Agotado' : product.badge}
                         </span>
                       )}
 
@@ -877,7 +883,7 @@ export default function StorefrontPage() {
                       <div className="hidden sm:block absolute inset-x-4 bottom-3.5 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300">
                         <span className="flex items-center justify-center gap-1.5 w-full py-2 rounded-full bg-white/95 backdrop-blur-md text-center text-xs font-medium text-[#222222] border border-[#ECE6DC] shadow-sm">
                           <Eye className="w-3.5 h-3.5 text-[#C38E39]" />
-                          Ver detalle & tarjeta
+                          {isOutOfStock ? 'Ver ficha & consultar' : 'Ver detalle & tarjeta'}
                         </span>
                       </div>
                     </div>
@@ -889,7 +895,11 @@ export default function StorefrontPage() {
                           {product.category}
                         </span>
                         <span className="text-[11px] text-[#6B655E]">
-                          {product.delivery || 'Entrega hoy mismo'}
+                          {isOutOfStock
+                            ? 'Sin stock'
+                            : stockCount <= 5
+                              ? `Quedan ${stockCount}`
+                              : product.delivery || 'Entrega hoy mismo'}
                         </span>
                       </div>
 
@@ -917,22 +927,42 @@ export default function StorefrontPage() {
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] text-[#B78532] flex items-center gap-1 mt-0.5">
+                          <span
+                            className={`text-[11px] flex items-center gap-1 mt-0.5 ${
+                              isOutOfStock ? 'text-red-700 font-medium' : 'text-[#B78532]'
+                            }`}
+                          >
                             <Clock className="w-3 h-3 shrink-0" />
-                            <span className="truncate max-w-[155px] sm:max-w-none">
-                              {product.stock_note || product.delivery || 'Disponible'}
+                            <span className="truncate max-w-[165px] sm:max-w-none">
+                              {isOutOfStock
+                                ? 'Agotado temporalmente'
+                                : stockCount <= 3
+                                  ? stockCount === 1
+                                    ? '¡Última unidad disponible!'
+                                    : `Últimas ${stockCount} unidades`
+                                  : product.stock_note || `${stockCount} disponibles`}
                             </span>
                           </span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveProduct(product)}
-                          className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full bg-[#222222] text-white text-xs font-medium hover:bg-[#C38E39] transition-colors shrink-0 shadow-sm"
-                        >
-                          <Gift className="w-3.5 h-3.5 text-[#E5AE59]" />
-                          Comprar
-                        </button>
+                        {isOutOfStock ? (
+                          <button
+                            type="button"
+                            onClick={() => setActiveProduct(product)}
+                            className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full bg-stone-200 text-stone-700 text-xs font-medium hover:bg-stone-300 transition-colors shrink-0"
+                          >
+                            Agotado
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setActiveProduct(product)}
+                            className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full bg-[#222222] text-white text-xs font-medium hover:bg-[#C38E39] transition-colors shrink-0 shadow-sm"
+                          >
+                            <Gift className="w-3.5 h-3.5 text-[#E5AE59]" />
+                            Comprar
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>

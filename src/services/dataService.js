@@ -64,6 +64,7 @@ function normalizeImageUrl(url) {
 }
 
 function normalizeProduct(p) {
+  const parsedStock = Number(p.stock);
   return {
     ...p,
     image_url: normalizeImageUrl(p.image_url),
@@ -72,6 +73,7 @@ function normalizeProduct(p) {
       p.original_price !== null && p.original_price !== undefined && p.original_price !== ''
         ? Number(p.original_price)
         : null,
+    stock: Number.isFinite(parsedStock) ? Math.max(0, Math.floor(parsedStock)) : 0,
     includes: Array.isArray(p.includes) ? p.includes : [],
     active: p.active !== false,
     featured: Boolean(p.featured),
@@ -143,8 +145,8 @@ function generateClientSqlExport(products, settings, categories = []) {
   for (const p of products) {
     const includesJson = JSON.stringify(Array.isArray(p.includes) ? p.includes : []);
     lines.push(
-      'INSERT INTO public.products (slug, name, category, price, original_price, is_special_price, badge, stock_note, delivery, image_url, short_desc, includes, active, featured, sort_order)',
-      `VALUES (${escapeSql(p.slug || slugify(p.name))}, ${escapeSql(p.name)}, ${escapeSql(p.category)}, ${Number(p.price).toFixed(2)}, ${p.original_price !== null && p.original_price !== undefined ? Number(p.original_price).toFixed(2) : 'NULL'}, ${Boolean(p.is_special_price)}, ${escapeSql(p.badge)}, ${escapeSql(p.stock_note)}, ${escapeSql(p.delivery)}, ${escapeSql(p.image_url)}, ${escapeSql(p.short_desc)}, ${escapeSql(includesJson)}::jsonb, ${Boolean(p.active)}, ${Boolean(p.featured)}, ${Number(p.sort_order) || 0})`,
+      'INSERT INTO public.products (slug, name, category, price, original_price, is_special_price, badge, stock, stock_note, delivery, image_url, short_desc, includes, active, featured, sort_order)',
+      `VALUES (${escapeSql(p.slug || slugify(p.name))}, ${escapeSql(p.name)}, ${escapeSql(p.category)}, ${Number(p.price).toFixed(2)}, ${p.original_price !== null && p.original_price !== undefined ? Number(p.original_price).toFixed(2) : 'NULL'}, ${Boolean(p.is_special_price)}, ${escapeSql(p.badge)}, ${Math.max(0, Math.floor(Number(p.stock) || 0))}, ${escapeSql(p.stock_note)}, ${escapeSql(p.delivery)}, ${escapeSql(p.image_url)}, ${escapeSql(p.short_desc)}, ${escapeSql(includesJson)}::jsonb, ${Boolean(p.active)}, ${Boolean(p.featured)}, ${Number(p.sort_order) || 0})`,
       'ON CONFLICT (slug) DO UPDATE SET',
       '  name = EXCLUDED.name,',
       '  category = EXCLUDED.category,',
@@ -152,6 +154,7 @@ function generateClientSqlExport(products, settings, categories = []) {
       '  original_price = EXCLUDED.original_price,',
       '  is_special_price = EXCLUDED.is_special_price,',
       '  badge = EXCLUDED.badge,',
+      '  stock = EXCLUDED.stock,',
       '  stock_note = EXCLUDED.stock_note,',
       '  delivery = EXCLUDED.delivery,',
       '  image_url = EXCLUDED.image_url,',

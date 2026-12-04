@@ -50,6 +50,14 @@ export function buildInfoProductMessage(product) {
   ].join('\n');
 }
 
+export function buildRestockInquiryMessage(product) {
+  return [
+    '¡Hola *Aldami Detalles*! ✨',
+    `Vi que *${product.name}* (${product.category}) figura temporalmente agotado en la tienda.`,
+    '¿Podrían avisarme cuándo volverá a estar disponible o qué modelos similares tienen?',
+  ].join('\n');
+}
+
 export function buildFavoritesMessage(products) {
   const lines = [
     '¡Hola *Aldami Detalles*! ✨',

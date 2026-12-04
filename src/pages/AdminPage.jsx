@@ -26,6 +26,7 @@ import {
   BookOpen,
   FileText,
   Tags,
+  Minus,
 } from 'lucide-react';
 import AldamiLogo from '../components/AldamiLogo';
 import {
@@ -71,6 +72,7 @@ const EMPTY_PRODUCT_FORM = {
   original_price: '',
   is_special_price: false,
   badge: '',
+  stock: '10',
   stock_note: '',
   delivery: 'Entrega hoy mismo',
   image_url: '/images/oso-clasico-crema.webp',
@@ -256,7 +258,7 @@ export default function AdminPage() {
       total: products.length,
       categoriesCount: categories.length,
       activeProducts: products.filter((p) => p.active !== false).length,
-      ofertas: products.filter((p) => p.is_special_price || p.original_price).length,
+      outOfStock: products.filter((p) => Math.max(0, Number(p.stock ?? 0)) <= 0).length,
     };
   }, [products, categories]);
 
@@ -299,6 +301,7 @@ export default function AdminPage() {
           : '',
       is_special_price: Boolean(product.is_special_price),
       badge: product.badge || '',
+      stock: String(Math.max(0, Math.floor(Number(product.stock ?? 0)))),
       stock_note: product.stock_note || '',
       delivery: product.delivery || 'Entrega hoy mismo',
       image_url: product.image_url || '/images/oso-clasico-crema.webp',
@@ -356,6 +359,12 @@ export default function AdminPage() {
       return;
     }
 
+    const stockNum = Number(form.stock);
+    if (form.stock === '' || !Number.isInteger(stockNum) || stockNum < 0) {
+      setFormError('Ingresa un stock válido (número entero igual o mayor a 0).');
+      return;
+    }
+
     const payload = {
       name: form.name.trim(),
       category: form.category || categoryNames[0] || 'Peluches',
@@ -363,6 +372,7 @@ export default function AdminPage() {
       original_price: origNum,
       is_special_price: Boolean(form.is_special_price),
       badge: form.badge.trim(),
+      stock: stockNum,
       stock_note: form.stock_note.trim(),
       delivery: form.delivery.trim() || 'Entrega hoy mismo',
       image_url: form.image_url.trim() || '/images/oso-clasico-crema.webp',
@@ -402,6 +412,20 @@ export default function AdminPage() {
       showToast(updated.active ? 'Producto visible en la tienda' : 'Producto ocultado de la tienda');
     } catch (err) {
       showToast(err.message || 'Error al cambiar visibilidad');
+    }
+  };
+
+  const handleAdjustStock = async (product, delta) => {
+    const nextStock = Math.max(0, Math.floor(Number(product.stock ?? 0)) + delta);
+    try {
+      const updated = await updateProduct(product.id, {
+        ...product,
+        stock: nextStock,
+      });
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+      showToast(`Stock de "${product.name}": ${updated.stock} u.`);
+    } catch (err) {
+      showToast(err.message || 'No se pudo actualizar el stock');
     }
   };
 
@@ -788,7 +812,11 @@ export default function AdminPage() {
             { label: 'Total Detalles', value: kpis.total, accent: 'text-[#222222]' },
             { label: 'Categorías', value: kpis.categoriesCount, accent: 'text-[#C38E39]' },
             { label: 'Visibles en Tienda', value: kpis.activeProducts, accent: 'text-[#B78532]' },
-            { label: 'Con Precio Especial', value: kpis.ofertas, accent: 'text-[#222222]' },
+            {
+              label: 'Agotados (Stock 0)',
+              value: kpis.outOfStock,
+              accent: kpis.outOfStock > 0 ? 'text-red-600' : 'text-[#222222]',
+            },
           ].map((kpi) => (
             <div
               key={kpi.label}
@@ -940,6 +968,7 @@ export default function AdminPage() {
                       <th className="py-3.5 px-5">Producto</th>
                       <th className="py-3.5 px-4">Categoría</th>
                       <th className="py-3.5 px-4">Precio (S/)</th>
+                      <th className="py-3.5 px-4">Stock</th>
                       <th className="py-3.5 px-4">Estado</th>
                       <th className="py-3.5 px-5 text-right">Acciones</th>
                     </tr>
@@ -987,6 +1016,43 @@ export default function AdminPage() {
                               {formatPrice(product.original_price)}
                             </div>
                           )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {(() => {
+                            const s = Math.max(0, Math.floor(Number(product.stock ?? 0)));
+                            return (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdjustStock(product, -1)}
+                                  disabled={s <= 0}
+                                  className="w-6 h-6 rounded-full border border-[#ECE6DC] bg-white flex items-center justify-center text-[#222222] hover:border-[#C38E39] disabled:opacity-35"
+                                  aria-label="Restar 1 al stock"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span
+                                  className={`min-w-[54px] text-center px-2 py-0.5 rounded-full text-xs font-semibold border ${
+                                    s === 0
+                                      ? 'bg-red-50 border-red-200 text-red-700'
+                                      : s <= 3
+                                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                        : 'bg-[#FAF8F4] border-[#ECE6DC] text-[#222222]'
+                                  }`}
+                                >
+                                  {s === 0 ? '0 · Agotado' : `${s} u.`}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdjustStock(product, 1)}
+                                  className="w-6 h-6 rounded-full border border-[#ECE6DC] bg-white flex items-center justify-center text-[#222222] hover:border-[#C38E39]"
+                                  aria-label="Sumar 1 al stock"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-3.5 px-4">
                           <button
@@ -1784,11 +1850,25 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {/* Medida / Stock y Entrega */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Stock, Nota de tamaño y Entrega */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#222222] mb-1">
+                    Stock (unidades) *
+                  </label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={form.stock}
+                    onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))}
+                    placeholder="10"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#ECE6DC] bg-[#FAF8F4]/50 text-sm focus:outline-none focus:border-[#C38E39] focus:bg-white"
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-[#222222] mb-1">
-                    Nota de tamaño / stock
+                    Nota de tamaño / detalle
                   </label>
                   <input
                     type="text"

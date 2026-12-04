@@ -63,12 +63,14 @@ function normalizeProductRow(row) {
   const imageUrl = /^\/images\/.+\.jpe?g$/i.test(rawImg)
     ? rawImg.replace(/\.jpe?g$/i, '.webp')
     : rawImg || '/images/oso-clasico-crema.webp';
+  const parsedStock = Number(row.stock);
 
   return {
     ...row,
     image_url: imageUrl,
     price: Number(row.price),
     original_price: row.original_price !== null ? Number(row.original_price) : null,
+    stock: Number.isFinite(parsedStock) ? Math.max(0, Math.floor(parsedStock)) : 0,
     includes: Array.isArray(row.includes) ? row.includes : [],
   };
 }
@@ -484,6 +486,7 @@ app.post('/api/products', requireAdmin, async (req, res) => {
       original_price,
       is_special_price = false,
       badge = '',
+      stock = 0,
       stock_note = '',
       delivery = 'Entrega hoy mismo',
       image_url,
@@ -520,6 +523,11 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     if (numOriginal !== null && (Number.isNaN(numOriginal) || numOriginal < 0)) {
       return res.status(400).json({ error: 'El precio anterior debe ser un número válido.' });
     }
+    const numStock = Number(stock);
+    if (!Number.isFinite(numStock) || numStock < 0) {
+      return res.status(400).json({ error: 'El stock debe ser un número entero igual o mayor a 0.' });
+    }
+    const cleanStock = Math.floor(numStock);
 
     const cleanImage = String(image_url || '').trim() || '/images/oso-clasico-crema.webp';
     const cleanIncludes = Array.isArray(includes)
@@ -540,9 +548,9 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO public.products (
         slug, name, category, price, original_price, is_special_price,
-        badge, stock_note, delivery, image_url, short_desc, includes,
+        badge, stock, stock_note, delivery, image_url, short_desc, includes,
         active, featured, sort_order
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16)
       RETURNING *`,
       [
         uniqueSlug,
@@ -552,6 +560,7 @@ app.post('/api/products', requireAdmin, async (req, res) => {
         numOriginal,
         Boolean(is_special_price),
         String(badge || '').trim() || null,
+        cleanStock,
         String(stock_note || '').trim() || null,
         String(delivery || 'Entrega hoy mismo').trim(),
         cleanImage,
@@ -580,6 +589,7 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
       original_price,
       is_special_price = false,
       badge = '',
+      stock = 0,
       stock_note = '',
       delivery = 'Entrega hoy mismo',
       image_url,
@@ -616,6 +626,11 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
     if (numOriginal !== null && (Number.isNaN(numOriginal) || numOriginal < 0)) {
       return res.status(400).json({ error: 'El precio anterior debe ser un número válido.' });
     }
+    const numStock = Number(stock);
+    if (!Number.isFinite(numStock) || numStock < 0) {
+      return res.status(400).json({ error: 'El stock debe ser un número entero igual o mayor a 0.' });
+    }
+    const cleanStock = Math.floor(numStock);
 
     const cleanIncludes = Array.isArray(includes)
       ? includes.map((s) => String(s).trim()).filter(Boolean)
@@ -629,15 +644,16 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
         original_price = $4,
         is_special_price = $5,
         badge = $6,
-        stock_note = $7,
-        delivery = $8,
-        image_url = $9,
-        short_desc = $10,
-        includes = $11::jsonb,
-        active = $12,
-        featured = $13,
-        sort_order = $14
-      WHERE id = $15
+        stock = $7,
+        stock_note = $8,
+        delivery = $9,
+        image_url = $10,
+        short_desc = $11,
+        includes = $12::jsonb,
+        active = $13,
+        featured = $14,
+        sort_order = $15
+      WHERE id = $16
       RETURNING *`,
       [
         cleanName,
@@ -646,6 +662,7 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
         numOriginal,
         Boolean(is_special_price),
         String(badge || '').trim() || null,
+        cleanStock,
         String(stock_note || '').trim() || null,
         String(delivery || 'Entrega hoy mismo').trim(),
         String(image_url || '').trim() || '/images/oso-clasico-crema.webp',
@@ -974,8 +991,8 @@ app.get('/api/admin/export-sql', requireAdmin, async (_req, res) => {
     for (const p of productsResult.rows) {
       const includesJson = JSON.stringify(Array.isArray(p.includes) ? p.includes : []);
       lines.push(
-        `INSERT INTO public.products (slug, name, category, price, original_price, is_special_price, badge, stock_note, delivery, image_url, short_desc, includes, active, featured, sort_order)`,
-        `VALUES (${escapeSqlString(p.slug)}, ${escapeSqlString(p.name)}, ${escapeSqlString(p.category)}, ${Number(p.price).toFixed(2)}, ${p.original_price !== null ? Number(p.original_price).toFixed(2) : 'NULL'}, ${Boolean(p.is_special_price)}, ${escapeSqlString(p.badge)}, ${escapeSqlString(p.stock_note)}, ${escapeSqlString(p.delivery)}, ${escapeSqlString(p.image_url)}, ${escapeSqlString(p.short_desc)}, ${escapeSqlString(includesJson)}::jsonb, ${Boolean(p.active)}, ${Boolean(p.featured)}, ${Number(p.sort_order) || 0})`,
+        `INSERT INTO public.products (slug, name, category, price, original_price, is_special_price, badge, stock, stock_note, delivery, image_url, short_desc, includes, active, featured, sort_order)`,
+        `VALUES (${escapeSqlString(p.slug)}, ${escapeSqlString(p.name)}, ${escapeSqlString(p.category)}, ${Number(p.price).toFixed(2)}, ${p.original_price !== null ? Number(p.original_price).toFixed(2) : 'NULL'}, ${Boolean(p.is_special_price)}, ${escapeSqlString(p.badge)}, ${Math.max(0, Math.floor(Number(p.stock) || 0))}, ${escapeSqlString(p.stock_note)}, ${escapeSqlString(p.delivery)}, ${escapeSqlString(p.image_url)}, ${escapeSqlString(p.short_desc)}, ${escapeSqlString(includesJson)}::jsonb, ${Boolean(p.active)}, ${Boolean(p.featured)}, ${Number(p.sort_order) || 0})`,
         `ON CONFLICT (slug) DO UPDATE SET`,
         `  name = EXCLUDED.name,`,
         `  category = EXCLUDED.category,`,
@@ -983,6 +1000,7 @@ app.get('/api/admin/export-sql', requireAdmin, async (_req, res) => {
         `  original_price = EXCLUDED.original_price,`,
         `  is_special_price = EXCLUDED.is_special_price,`,
         `  badge = EXCLUDED.badge,`,
+        `  stock = EXCLUDED.stock,`,
         `  stock_note = EXCLUDED.stock_note,`,
         `  delivery = EXCLUDED.delivery,`,
         `  image_url = EXCLUDED.image_url,`,
@@ -1034,6 +1052,9 @@ async function ensureLegalSchema() {
         EXECUTE format('ALTER TABLE public.products DROP CONSTRAINT IF EXISTS %I', r.conname);
       END LOOP;
     END $$;
+
+    ALTER TABLE public.products
+      ADD COLUMN IF NOT EXISTS stock integer NOT NULL DEFAULT 10 CHECK (stock >= 0);
 
     ALTER TABLE public.store_settings
       ADD COLUMN IF NOT EXISTS legal_name text NOT NULL DEFAULT '[RAZÓN SOCIAL / NOMBRE DEL TITULAR — POR COMPLETAR]',

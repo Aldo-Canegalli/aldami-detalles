@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   original_price numeric(10, 2) CHECK (original_price IS NULL OR original_price >= 0),
   is_special_price boolean NOT NULL DEFAULT false,
   badge text,
+  stock integer NOT NULL DEFAULT 10 CHECK (stock >= 0),
   stock_note text,
   delivery text DEFAULT 'Entrega hoy mismo',
   image_url text NOT NULL,
