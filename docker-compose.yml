@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: aldami-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aldami}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aldami_local_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-aldami_detalles}
+    ports:
+      - "5432:5432"
+    volumes:
+      - aldami_pgdata:/var/lib/postgresql/data
+      - ./supabase/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aldami} -d ${POSTGRES_DB:-aldami_detalles}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./server
+    container_name: aldami-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-aldami}:${POSTGRES_PASSWORD:-aldami_local_pass}@db:5432/${POSTGRES_DB:-aldami_detalles}
+      JWT_SECRET: ${JWT_SECRET:-aldami_local_jwt_secret_cambiar_en_prod}
+      DEFAULT_ADMIN_USER: ${DEFAULT_ADMIN_USER:-admin}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@aldamidetalles.pe}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-Aldami2026!}
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./server/uploads:/app/uploads
+
+volumes:
+  aldami_pgdata:

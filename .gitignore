@@ -1,0 +1,8 @@
+node_modules
+server/node_modules
+dist
+.env
+.env.local
+server/uploads/*
+!server/uploads/.gitkeep
+supabase/exported-data.sql
