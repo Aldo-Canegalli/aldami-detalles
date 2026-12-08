@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   X,
   Check,
@@ -11,19 +11,29 @@ import {
   Sparkles,
   PackageCheck,
   AlertCircle,
+  Download,
+  Copy,
+  Share2,
+  Loader2,
 } from 'lucide-react';
 import AldamiLogo from './AldamiLogo';
 import { RIBBON_OPTIONS } from '../data/defaultData';
 import { formatPrice } from '../lib/format';
+import {
+  canNativeShareCardFile,
+  copyCardImageToClipboard,
+  renderCustomCardImage,
+} from '../lib/cardImage';
 import {
   buildBuyProductMessage,
   buildInfoProductMessage,
   buildRestockInquiryMessage,
   buildWhatsAppUrl,
 } from '../lib/whatsapp';
+import { uploadCustomCardImage } from '../services/dataService';
 
 export default function ProductModal({ product, whatsappNumber, onClose }) {
-  const [step, setStep] = useState('details'); // 'details' | 'card'
+  const [step, setStep] = useState('details'); // 'details' | 'card' | 'ready'
   const [ribbon, setRibbon] = useState(RIBBON_OPTIONS[0].name);
   const [qty, setQty] = useState(1);
 
@@ -34,6 +44,9 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
   const [cardMessage, setCardMessage] = useState(
     'Gracias por iluminar cada momento. Que este detalle te recuerde lo especial que eres.'
   );
+  const [exportingCard, setExportingCard] = useState(false);
+  const [exportedCard, setExportedCard] = useState(null);
+  const [clipboardSuccess, setClipboardSuccess] = useState(false);
 
   // Estado para gestos táctiles en celulares (deslizar hacia abajo o derecha)
   const [dragY, setDragY] = useState(0);
@@ -43,6 +56,7 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
   const sessionTokenRef = useRef(null);
   const detailsScrollRef = useRef(null);
   const cardScrollRef = useRef(null);
+  const readyScrollRef = useRef(null);
   const touchStateRef = useRef({
     active: false,
     startX: 0,
@@ -67,11 +81,22 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
       setCardMessage(
         'Gracias por iluminar cada momento. Que este detalle te recuerde lo especial que eres.'
       );
+      setExportingCard(false);
+      setExportedCard(null);
+      setClipboardSuccess(false);
       setDragX(0);
       setDragY(0);
       setIsDragging(false);
     }
   }, [product]);
+
+  // Liberar objectURL generado al reemplazar o cerrar la tarjeta
+  useEffect(() => {
+    const url = exportedCard?.previewUrl;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [exportedCard?.previewUrl]);
 
   // Asegurar que la cantidad nunca exceda el stock actual
   useEffect(() => {
@@ -84,10 +109,14 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     setDragX(0);
     setDragY(0);
     setIsDragging(false);
+    setExportingCard(false);
+    setExportedCard(null);
+    setClipboardSuccess(false);
 
     const token = sessionTokenRef.current;
     if (token && window.history.state?.aldamiToken === token) {
-      const steps = window.history.state.aldamiModal === 'card' ? -2 : -1;
+      const modalState = window.history.state.aldamiModal;
+      const steps = modalState === 'ready' ? -3 : modalState === 'card' ? -2 : -1;
       sessionTokenRef.current = null;
       window.history.go(steps);
     } else {
@@ -120,6 +149,18 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     }
   }, []);
 
+  const goBackToCard = useCallback(() => {
+    if (
+      sessionTokenRef.current &&
+      window.history.state?.aldamiToken === sessionTokenRef.current &&
+      window.history.state?.aldamiModal === 'ready'
+    ) {
+      window.history.back();
+    } else {
+      setStep('card');
+    }
+  }, []);
+
   // Integración con gesto Atrás del sistema en Android / iOS (History API)
   useEffect(() => {
     if (!product) return undefined;
@@ -137,12 +178,22 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     const handlePopState = () => {
       if (!sessionTokenRef.current) return;
       const st = window.history.state;
-      if (st?.aldamiToken === sessionTokenRef.current && st?.aldamiModal === 'details') {
+      if (st?.aldamiToken === sessionTokenRef.current && st?.aldamiModal === 'ready') {
+        setStep('ready');
+        setDragX(0);
+        setDragY(0);
+      } else if (st?.aldamiToken === sessionTokenRef.current && st?.aldamiModal === 'card') {
+        setStep('card');
+        setDragX(0);
+        setDragY(0);
+      } else if (st?.aldamiToken === sessionTokenRef.current && st?.aldamiModal === 'details') {
         setStep('details');
         setDragX(0);
         setDragY(0);
       } else if (st?.aldamiToken !== sessionTokenRef.current) {
         sessionTokenRef.current = null;
+        setExportedCard(null);
+        setClipboardSuccess(false);
         onClose();
       }
     };
@@ -169,7 +220,12 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     const tag = e.target?.tagName;
     if (tag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
 
-    const activeScrollEl = step === 'details' ? detailsScrollRef.current : cardScrollRef.current;
+    const activeScrollEl =
+      step === 'details'
+        ? detailsScrollRef.current
+        : step === 'card'
+          ? cardScrollRef.current
+          : readyScrollRef.current;
     const scrollTop = activeScrollEl ? activeScrollEl.scrollTop : 0;
 
     touchStateRef.current = {
@@ -237,7 +293,9 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     if (lock === 'x') {
       if (dragX > 75 || (dragX > 36 && elapsed < 240)) {
         setDragX(0);
-        if (step === 'card') {
+        if (step === 'ready') {
+          goBackToCard();
+        } else if (step === 'card') {
           goBackToDetails();
         } else {
           handleClose();
@@ -248,6 +306,17 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     }
   };
 
+  const shareableCardFile = useMemo(() => {
+    if (!exportedCard?.webpBlob) return null;
+    try {
+      return new File([exportedCard.webpBlob], exportedCard.fileName, {
+        type: exportedCard.webpBlob.type || 'image/webp',
+      });
+    } catch {
+      return null;
+    }
+  }, [exportedCard]);
+
   if (!product) return null;
 
   const safeQty = isOutOfStock ? 1 : Math.min(Math.max(1, qty), maxStock);
@@ -257,19 +326,18 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
     isOutOfStock ? buildRestockInquiryMessage(product) : buildInfoProductMessage(product)
   );
 
-  const buyWithCardUrl = buildWhatsAppUrl(
-    whatsappNumber,
-    buildBuyProductMessage(product, {
-      quantity: safeQty,
-      ribbon,
-      card: {
-        theme: cardTheme,
-        to: cardTo,
-        from: cardFrom,
-        message: cardMessage,
-      },
-    })
-  );
+  const readyWhatsAppMessage = buildBuyProductMessage(product, {
+    quantity: safeQty,
+    ribbon,
+    card: {
+      theme: cardTheme,
+      to: cardTo,
+      from: cardFrom,
+      message: cardMessage,
+      imageUrl: exportedCard?.publicUrl || '',
+    },
+  });
+  const readyWhatsAppUrl = buildWhatsAppUrl(whatsappNumber, readyWhatsAppMessage);
 
   const buyWithoutCardUrl = buildWhatsAppUrl(
     whatsappNumber,
@@ -279,6 +347,74 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
       card: null,
     })
   );
+
+  const supportsNativeShare = canNativeShareCardFile(shareableCardFile);
+  const supportsClipboardCopy =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.clipboard?.write) &&
+    typeof window !== 'undefined' &&
+    typeof window.ClipboardItem !== 'undefined';
+
+  const handleConfirmCard = async () => {
+    if (exportingCard || isOutOfStock) return;
+    setExportingCard(true);
+    try {
+      const rendered = await renderCustomCardImage({
+        theme: cardTheme,
+        to: cardTo,
+        from: cardFrom,
+        message: cardMessage,
+      });
+
+      let publicUrl = '';
+      try {
+        const uploaded = await uploadCustomCardImage(rendered.webpBlob, rendered.fileName);
+        publicUrl = uploaded?.url || '';
+      } catch {
+        // No bloquear el pedido si falla la subida al storage
+      }
+
+      const copied = await copyCardImageToClipboard(rendered.pngBlob);
+      setClipboardSuccess(copied);
+      setExportedCard({
+        previewUrl: rendered.previewUrl,
+        webpBlob: rendered.webpBlob,
+        pngBlob: rendered.pngBlob,
+        fileName: rendered.fileName,
+        publicUrl,
+        copiedToClipboard: copied,
+      });
+
+      if (sessionTokenRef.current) {
+        window.history.pushState(
+          { aldamiModal: 'ready', aldamiToken: sessionTokenRef.current },
+          ''
+        );
+      }
+      setStep('ready');
+    } finally {
+      setExportingCard(false);
+    }
+  };
+
+  const handleNativeShareCard = async () => {
+    if (!shareableCardFile) return;
+    try {
+      await navigator.share({
+        files: [shareableCardFile],
+        title: 'Tarjeta Aldami Detalles',
+        text: readyWhatsAppMessage,
+      });
+    } catch {
+      // Cancelado por el usuario o no compatible
+    }
+  };
+
+  const handleCopyCardClick = async () => {
+    if (!exportedCard?.pngBlob) return;
+    const ok = await copyCardImageToClipboard(exportedCard.pngBlob);
+    setClipboardSuccess(ok);
+  };
 
   const dragProgress = Math.min(1, Math.max(dragY, dragX) / 220);
 
@@ -298,7 +434,7 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
           transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className={`bg-white w-full rounded-t-3xl sm:rounded-3xl max-h-[92dvh] flex flex-col border border-[#ECE6DC] shadow-2xl overflow-hidden ${
-          step === 'card' ? 'max-w-4xl' : 'max-w-3xl'
+          step === 'card' || step === 'ready' ? 'max-w-4xl' : 'max-w-3xl'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -725,16 +861,162 @@ export default function ProductModal({ product, whatsappNumber, onClose }) {
                 Omitir y comprar
               </a>
 
-              <a
-                href={buyWithCardUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleClose}
-                className="sm:flex-[1.35] py-3 px-6 rounded-full gold-gradient-bg text-white text-xs sm:text-sm font-medium shadow-sm hover:opacity-95 transition-opacity flex items-center justify-center gap-2"
+              <button
+                type="button"
+                onClick={handleConfirmCard}
+                disabled={exportingCard}
+                className="sm:flex-[1.35] py-3 px-6 rounded-full gold-gradient-bg text-white text-xs sm:text-sm font-medium shadow-sm hover:opacity-95 transition-opacity disabled:opacity-70 flex items-center justify-center gap-2"
               >
-                <MessageCircle className="w-4 h-4" />
-                Confirmar y comprar · {totalFormatted}
-              </a>
+                {exportingCard ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Exportando tarjeta...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    Confirmar y comprar · {totalFormatted}
+                  </>
+                )}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* ================================================================ */}
+        {/* PASO 3: TARJETA EXPORTADA COMO IMAGEN LISTA PARA WHATSAPP        */}
+        {/* ================================================================ */}
+        {step === 'ready' && exportedCard && (
+          <>
+            <div className="px-5 py-4 sm:px-6 border-b border-[#ECE6DC] flex items-center justify-between gap-3 bg-white shrink-0">
+              <button
+                type="button"
+                onClick={goBackToCard}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#222222] hover:text-[#C38E39] transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Editar tarjeta
+              </button>
+
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] uppercase tracking-[0.18em] font-semibold text-emerald-700">
+                <Check className="w-3 h-3" />
+                Imagen lista
+              </span>
+
+              <button
+                type="button"
+                onClick={handleClose}
+                className="p-1.5 rounded-full text-[#6B655E] hover:bg-[#FAF8F4] hover:text-[#222222]"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              ref={readyScrollRef}
+              className="overflow-y-auto aldami-scroll flex-1 p-5 sm:p-6 overscroll-contain"
+            >
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                {/* Vista previa real de la imagen exportada */}
+                <div className="lg:col-span-6">
+                  <div className="p-3 sm:p-4 rounded-3xl bg-[#FAF8F4] border border-[#ECE6DC] flex items-center justify-center">
+                    <img
+                      src={exportedCard.previewUrl}
+                      alt="Tarjeta personalizada de Aldami Detalles lista para enviar"
+                      className="w-full max-w-[300px] sm:max-w-[320px] rounded-2xl shadow-[0_18px_40px_-20px_rgba(34,34,34,0.22)] border border-[#ECE6DC]"
+                    />
+                  </div>
+                </div>
+
+                {/* Acciones para enviar por WhatsApp y adjuntar la imagen */}
+                <div className="lg:col-span-6 space-y-4">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-[0.24em] text-[#C38E39] font-semibold">
+                      Tarjeta exportada
+                    </span>
+                    <h3 className="font-serif-display text-2xl sm:text-3xl font-medium text-[#222222] mt-0.5">
+                      Tu tarjeta ya está lista para enviar
+                    </h3>
+                    <p className="text-xs text-[#6B655E] mt-1.5 leading-relaxed">
+                      {exportedCard.publicUrl
+                        ? 'Tu mensaje de WhatsApp ya incluye el detalle del pedido, la dedicatoria y el enlace directo a esta imagen.'
+                        : 'Tu tarjeta ya se exportó en imagen. Descárgala o cópiala para adjuntarla junto a tu mensaje de WhatsApp.'}
+                    </p>
+                  </div>
+
+                  {clipboardSuccess && (
+                    <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                      <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>¡Imagen copiada al portapapeles!</strong> Al abrir WhatsApp, solo
+                        presiona <strong>Ctrl+V</strong> (o <strong>Pegar</strong>) para adjuntar
+                        la foto directamente en el chat.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-2.5 pt-1">
+                    <a
+                      href={readyWhatsAppUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-3.5 px-5 rounded-full gold-gradient-bg text-white text-xs sm:text-sm font-medium shadow-sm hover:opacity-95 transition-opacity flex items-center justify-center gap-2"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      Abrir WhatsApp con mi pedido y tarjeta
+                    </a>
+
+                    {supportsNativeShare && (
+                      <button
+                        type="button"
+                        onClick={handleNativeShareCard}
+                        className="w-full py-3 px-5 rounded-full bg-[#222222] text-white text-xs sm:text-sm font-medium hover:bg-[#C38E39] transition-colors flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <Share2 className="w-4 h-4 text-[#E5AE59]" />
+                        Adjuntar imagen directo en WhatsApp
+                      </button>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <a
+                        href={exportedCard.previewUrl}
+                        download={exportedCard.fileName}
+                        className="py-2.5 px-4 rounded-full border border-[#ECE6DC] bg-[#FAF8F4] text-[#222222] text-xs font-medium hover:border-[#C38E39] transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#C38E39]" />
+                        Descargar imagen
+                      </a>
+
+                      {supportsClipboardCopy && (
+                        <button
+                          type="button"
+                          onClick={handleCopyCardClick}
+                          className="py-2.5 px-4 rounded-full border border-[#ECE6DC] bg-[#FAF8F4] text-[#222222] text-xs font-medium hover:border-[#C38E39] transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          {clipboardSuccess ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              Imagen copiada
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5 text-[#C38E39]" />
+                              Copiar imagen (Ctrl+V)
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-[#6B655E] leading-relaxed bg-[#FAF8F4] border border-[#ECE6DC] rounded-2xl p-3">
+                    Por seguridad del navegador, WhatsApp no permite adjuntar archivos automáticamente
+                    desde enlaces web; por eso incluimos el enlace directo a tu tarjeta en el mensaje
+                    y estas opciones de 1 toque para adjuntarla o pegarla.
+                  </p>
+                </div>
+              </div>
             </div>
           </>
         )}

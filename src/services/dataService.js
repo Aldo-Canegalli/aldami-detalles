@@ -544,6 +544,38 @@ export async function uploadProductImage(file) {
   });
 }
 
+export async function uploadCustomCardImage(blob, fileName = 'tarjeta-aldami.webp') {
+  if (!blob) throw new Error('No se generó la imagen de la tarjeta.');
+
+  const isPng = blob.type === 'image/png';
+  const ext = isPng ? 'png' : 'webp';
+  const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  if (DATA_PROVIDER === 'supabase') {
+    const { error } = await supabase.storage
+      .from('custom-cards')
+      .upload(uniqueName, blob, {
+        upsert: false,
+        contentType: blob.type || 'image/webp',
+      });
+    if (error) throw new Error(error.message);
+
+    const { data } = supabase.storage.from('custom-cards').getPublicUrl(uniqueName);
+    return { url: data.publicUrl };
+  }
+
+  const file = new File([blob], fileName || uniqueName, {
+    type: blob.type || 'image/webp',
+  });
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await apiRequest('/api/cards/upload', {
+    method: 'POST',
+    body: formData,
+  });
+  return { url: new URL(res.url, window.location.origin).toString() };
+}
+
 export async function exportSupabaseSql(
   fallbackProducts = [],
   fallbackSettings = DEFAULT_SETTINGS,

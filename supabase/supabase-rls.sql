@@ -140,3 +140,29 @@ CREATE POLICY "storage_product_images_admin_delete"
     bucket_id = 'product-images'
     AND (SELECT COALESCE(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
   );
+
+-- Bucket Storage público para tarjetas personalizadas enviadas por WhatsApp (2MB máx., WebP/PNG)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('custom-cards', 'custom-cards', true, 2097152, ARRAY['image/webp', 'image/png'])
+ON CONFLICT (id) DO UPDATE SET
+  public = true,
+  file_size_limit = 2097152,
+  allowed_mime_types = ARRAY['image/webp', 'image/png'];
+
+DROP POLICY IF EXISTS "storage_custom_cards_public_select" ON storage.objects;
+CREATE POLICY "storage_custom_cards_public_select"
+  ON storage.objects FOR SELECT TO anon, authenticated
+  USING (bucket_id = 'custom-cards');
+
+DROP POLICY IF EXISTS "storage_custom_cards_public_insert" ON storage.objects;
+CREATE POLICY "storage_custom_cards_public_insert"
+  ON storage.objects FOR INSERT TO anon, authenticated
+  WITH CHECK (bucket_id = 'custom-cards');
+
+DROP POLICY IF EXISTS "storage_custom_cards_admin_delete" ON storage.objects;
+CREATE POLICY "storage_custom_cards_admin_delete"
+  ON storage.objects FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'custom-cards'
+    AND (SELECT COALESCE(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin')
+  );

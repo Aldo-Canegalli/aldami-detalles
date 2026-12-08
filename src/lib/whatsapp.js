@@ -36,6 +36,9 @@ export function buildBuyProductMessage(product, { quantity = 1, ribbon = '', car
       `• *Mensaje:* "${(card.message || '').trim()}"`,
       `• *De parte de:* ${(card.from || '').trim() || 'Con cariño'}`
     );
+    if (card.imageUrl) {
+      lines.push(`• *Imagen de la tarjeta:* ${card.imageUrl}`);
+    }
   }
 
   lines.push('', '¿Me confirman disponibilidad y opciones de entrega, por favor?');

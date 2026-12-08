@@ -934,6 +934,35 @@ app.post('/api/upload', requireAdmin, (req, res) => {
   });
 });
 
+app.post('/api/cards/upload', (req, res) => {
+  upload.single('image')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Error al subir la tarjeta.' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'No se recibió la imagen de la tarjeta.' });
+    }
+    if (req.file.size > 2 * 1024 * 1024) {
+      return res.status(400).json({ error: 'La imagen de la tarjeta supera el límite de 2 MB.' });
+    }
+    try {
+      const filename = `card-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
+      const outputPath = path.join(uploadsDir, filename);
+
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize({ width: 1200, withoutEnlargement: true })
+        .webp({ quality: 90 })
+        .toFile(outputPath);
+
+      return res.status(201).json({ url: `/uploads/${filename}` });
+    } catch (convErr) {
+      console.error('Error procesando tarjeta personalizada:', convErr);
+      return res.status(500).json({ error: 'No se pudo exportar la imagen de la tarjeta.' });
+    }
+  });
+});
+
 app.get('/api/admin/export-sql', requireAdmin, async (_req, res) => {
   try {
     const categoriesResult = await pool.query(
