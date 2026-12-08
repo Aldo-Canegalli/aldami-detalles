@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS public.store_settings (
   announcement_text text NOT NULL DEFAULT 'Detalles exclusivos con tarjeta dedicatoria incluida • Pedidos directos por WhatsApp',
   schedule_text text NOT NULL DEFAULT 'Lun – Sáb: 9:00 AM a 7:30 PM',
   location_text text NOT NULL DEFAULT 'Atelier & Envíos a Domicilio',
+  hero_image_url text NOT NULL DEFAULT '/images/hero-coleccion.webp',
   legal_name text NOT NULL DEFAULT '[RAZÓN SOCIAL / NOMBRE DEL TITULAR — POR COMPLETAR]',
   ruc text NOT NULL DEFAULT '[RUC — POR COMPLETAR]',
   legal_address text NOT NULL DEFAULT '[DIRECCIÓN FISCAL / DISTRITO, CIUDAD — POR COMPLETAR]',

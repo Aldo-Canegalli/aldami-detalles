@@ -34,6 +34,7 @@ export const RIBBON_OPTIONS = [
 export const HERO_IMAGE = '/images/hero-coleccion.webp';
 
 export const GALLERY_IMAGES = [
+  { label: 'Portada Colección (Oso & Conejo)', url: HERO_IMAGE },
   { label: 'Oso Clásico Crema', url: '/images/oso-clasico-crema.webp' },
   { label: 'Conejito Marfil', url: '/images/conejito-marfil.webp' },
   { label: 'Capibara Lazo Dorado', url: '/images/capibara-dorado.webp' },
@@ -52,6 +53,7 @@ export const DEFAULT_SETTINGS = {
     'Peluches y llaveros exclusivos con lazo dorado y tarjeta incluida • Pedidos directos por WhatsApp',
   schedule_text: 'Lun – Sáb: 9:00 AM a 7:30 PM',
   location_text: 'Atelier & Envíos a Domicilio',
+  hero_image_url: HERO_IMAGE,
   legal_name: '[RAZÓN SOCIAL / NOMBRE DEL TITULAR — POR COMPLETAR]',
   ruc: '[RUC — POR COMPLETAR]',
   legal_address: '[DIRECCIÓN FISCAL / DISTRITO, CIUDAD — POR COMPLETAR]',

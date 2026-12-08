@@ -208,6 +208,7 @@ app.get('/api/settings', async (_req, res) => {
         announcement_text: 'Peluches y llaveros exclusivos con lazo dorado y tarjeta incluida • Pedidos directos por WhatsApp',
         schedule_text: 'Lun – Sáb: 9:00 AM a 7:30 PM',
         location_text: 'Atelier & Envíos a Domicilio',
+        hero_image_url: '/images/hero-coleccion.webp',
         legal_name: '[RAZÓN SOCIAL / NOMBRE DEL TITULAR — POR COMPLETAR]',
         ruc: '[RUC — POR COMPLETAR]',
         legal_address: '[DIRECCIÓN FISCAL / DISTRITO, CIUDAD — POR COMPLETAR]',
@@ -714,6 +715,7 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
       announcement_text = '',
       schedule_text = '',
       location_text = '',
+      hero_image_url = '/images/hero-coleccion.webp',
       legal_name = '[RAZÓN SOCIAL / NOMBRE DEL TITULAR — POR COMPLETAR]',
       ruc = '[RUC — POR COMPLETAR]',
       legal_address = '[DIRECCIÓN FISCAL / DISTRITO, CIUDAD — POR COMPLETAR]',
@@ -734,10 +736,10 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO public.store_settings (
         id, store_name, whatsapp_number, whatsapp_greeting,
-        announcement_text, schedule_text, location_text,
+        announcement_text, schedule_text, location_text, hero_image_url,
         legal_name, ruc, legal_address, contact_email,
         coverage_area, same_day_cutoff, return_window_days, tax_receipt_info
-      ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
       ON CONFLICT (id) DO UPDATE SET
         store_name = EXCLUDED.store_name,
         whatsapp_number = EXCLUDED.whatsapp_number,
@@ -745,6 +747,7 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
         announcement_text = EXCLUDED.announcement_text,
         schedule_text = EXCLUDED.schedule_text,
         location_text = EXCLUDED.location_text,
+        hero_image_url = EXCLUDED.hero_image_url,
         legal_name = EXCLUDED.legal_name,
         ruc = EXCLUDED.ruc,
         legal_address = EXCLUDED.legal_address,
@@ -761,6 +764,7 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
         String(announcement_text || '').trim(),
         String(schedule_text || '').trim(),
         String(location_text || '').trim(),
+        String(hero_image_url || '/images/hero-coleccion.webp').trim() || '/images/hero-coleccion.webp',
         String(legal_name || '').trim(),
         String(ruc || '').trim(),
         String(legal_address || '').trim(),
@@ -953,8 +957,8 @@ app.get('/api/admin/export-sql', requireAdmin, async (_req, res) => {
     if (settingsResult.rows.length > 0) {
       const s = settingsResult.rows[0];
       lines.push(
-        `INSERT INTO public.store_settings (id, store_name, whatsapp_number, whatsapp_greeting, announcement_text, schedule_text, location_text, legal_name, ruc, legal_address, contact_email, coverage_area, same_day_cutoff, return_window_days, tax_receipt_info)`,
-        `VALUES (1, ${escapeSqlString(s.store_name)}, ${escapeSqlString(s.whatsapp_number)}, ${escapeSqlString(s.whatsapp_greeting)}, ${escapeSqlString(s.announcement_text)}, ${escapeSqlString(s.schedule_text)}, ${escapeSqlString(s.location_text)}, ${escapeSqlString(s.legal_name)}, ${escapeSqlString(s.ruc)}, ${escapeSqlString(s.legal_address)}, ${escapeSqlString(s.contact_email)}, ${escapeSqlString(s.coverage_area)}, ${escapeSqlString(s.same_day_cutoff)}, ${escapeSqlString(s.return_window_days)}, ${escapeSqlString(s.tax_receipt_info)})`,
+        `INSERT INTO public.store_settings (id, store_name, whatsapp_number, whatsapp_greeting, announcement_text, schedule_text, location_text, hero_image_url, legal_name, ruc, legal_address, contact_email, coverage_area, same_day_cutoff, return_window_days, tax_receipt_info)`,
+        `VALUES (1, ${escapeSqlString(s.store_name)}, ${escapeSqlString(s.whatsapp_number)}, ${escapeSqlString(s.whatsapp_greeting)}, ${escapeSqlString(s.announcement_text)}, ${escapeSqlString(s.schedule_text)}, ${escapeSqlString(s.location_text)}, ${escapeSqlString(s.hero_image_url || '/images/hero-coleccion.webp')}, ${escapeSqlString(s.legal_name)}, ${escapeSqlString(s.ruc)}, ${escapeSqlString(s.legal_address)}, ${escapeSqlString(s.contact_email)}, ${escapeSqlString(s.coverage_area)}, ${escapeSqlString(s.same_day_cutoff)}, ${escapeSqlString(s.return_window_days)}, ${escapeSqlString(s.tax_receipt_info)})`,
         `ON CONFLICT (id) DO UPDATE SET`,
         `  store_name = EXCLUDED.store_name,`,
         `  whatsapp_number = EXCLUDED.whatsapp_number,`,
@@ -962,6 +966,7 @@ app.get('/api/admin/export-sql', requireAdmin, async (_req, res) => {
         `  announcement_text = EXCLUDED.announcement_text,`,
         `  schedule_text = EXCLUDED.schedule_text,`,
         `  location_text = EXCLUDED.location_text,`,
+        `  hero_image_url = EXCLUDED.hero_image_url,`,
         `  legal_name = EXCLUDED.legal_name,`,
         `  ruc = EXCLUDED.ruc,`,
         `  legal_address = EXCLUDED.legal_address,`,
@@ -1057,6 +1062,7 @@ async function ensureLegalSchema() {
       ADD COLUMN IF NOT EXISTS stock integer NOT NULL DEFAULT 10 CHECK (stock >= 0);
 
     ALTER TABLE public.store_settings
+      ADD COLUMN IF NOT EXISTS hero_image_url text NOT NULL DEFAULT '/images/hero-coleccion.webp',
       ADD COLUMN IF NOT EXISTS legal_name text NOT NULL DEFAULT '[RAZÓN SOCIAL / NOMBRE DEL TITULAR — POR COMPLETAR]',
       ADD COLUMN IF NOT EXISTS ruc text NOT NULL DEFAULT '[RUC — POR COMPLETAR]',
       ADD COLUMN IF NOT EXISTS legal_address text NOT NULL DEFAULT '[DIRECCIÓN FISCAL / DISTRITO, CIUDAD — POR COMPLETAR]',

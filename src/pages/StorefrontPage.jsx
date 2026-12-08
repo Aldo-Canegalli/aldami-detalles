@@ -584,8 +584,13 @@ export default function StorefrontPage() {
             <div className="lg:col-span-7 relative">
               <div className="relative rounded-3xl overflow-hidden border border-[#ECE6DC] shadow-[0_24px_60px_-24px_rgba(34,34,34,0.16)] bg-[#FAF8F4]">
                 <img
-                  src={HERO_IMAGE}
+                  src={settings.hero_image_url || HERO_IMAGE}
                   alt="Peluches suaves, conejito marfil y llaveros mini osito de Aldami Detalles"
+                  onError={(e) => {
+                    if (!e.currentTarget.src.endsWith(HERO_IMAGE)) {
+                      e.currentTarget.src = HERO_IMAGE;
+                    }
+                  }}
                   className="w-full h-auto object-cover aspect-[16/10] sm:aspect-[16/9]"
                 />
               </div>

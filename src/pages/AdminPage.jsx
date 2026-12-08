@@ -33,6 +33,7 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_SETTINGS,
   GALLERY_IMAGES,
+  HERO_IMAGE,
 } from '../data/defaultData';
 import { formatPrice } from '../lib/format';
 import { buildGeneralInquiryMessage, buildWhatsAppUrl } from '../lib/whatsapp';
@@ -136,6 +137,8 @@ export default function AdminPage() {
 
   // Configuración y contraseña
   const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS);
+  const [heroImageMode, setHeroImageMode] = useState('upload'); // 'upload' | 'gallery' | 'url'
+  const [uploadingHeroImage, setUploadingHeroImage] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -569,6 +572,41 @@ export default function AdminPage() {
   };
 
   // ---- Guardar configuración ----
+  const handleHeroImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingHeroImage(true);
+    try {
+      const res = await uploadProductImage(file);
+      setSettingsForm((prev) => ({ ...prev, hero_image_url: res.url }));
+      showToast('Foto de portada lista. Haz clic en “Guardar portada” para aplicarla.');
+    } catch (err) {
+      showToast(err.message || 'No se pudo subir la imagen de portada.');
+    } finally {
+      setUploadingHeroImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveHeroImage = async (overrideUrl) => {
+    const nextUrl =
+      String(overrideUrl !== undefined ? overrideUrl : settingsForm.hero_image_url || HERO_IMAGE).trim() ||
+      HERO_IMAGE;
+    const nextPayload = { ...settingsForm, hero_image_url: nextUrl };
+    setSettingsForm(nextPayload);
+    setSavingSettings(true);
+    try {
+      const updated = await updateStoreSettings(nextPayload);
+      setSettings(updated);
+      setSettingsForm(updated);
+      showToast('Imagen principal de portada actualizada en la tienda');
+    } catch (err) {
+      showToast(err.message || 'No se pudo guardar la imagen de portada');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     setSavingSettings(true);
@@ -1497,8 +1535,152 @@ export default function AdminPage() {
               </div>
             </form>
 
-            {/* Columna derecha: Exportar a Supabase + Cambiar contraseña */}
+            {/* Columna derecha: Imagen Hero + Exportar a Supabase + Cambiar contraseña */}
             <div className="lg:col-span-5 space-y-6">
+              {/* Tarjeta Imagen Principal de Portada (Hero) */}
+              <div className="bg-white rounded-3xl border border-[#ECE6DC] p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-[#FAF8F4] border border-[#ECE6DC] flex items-center justify-center text-[#C38E39]">
+                      <ImageIcon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-serif-display text-2xl font-medium text-[#222222]">
+                        Imagen Principal (Hero)
+                      </h3>
+                      <p className="text-[11px] text-[#6B655E]">
+                        Portada grande de la tienda (se optimiza automáticamente a WebP)
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="relative rounded-2xl overflow-hidden border border-[#ECE6DC] bg-[#FAF8F4]">
+                  <img
+                    src={settingsForm.hero_image_url || HERO_IMAGE}
+                    alt="Vista previa de imagen principal Hero"
+                    onError={(e) => {
+                      if (!e.currentTarget.src.endsWith(HERO_IMAGE)) {
+                        e.currentTarget.src = HERO_IMAGE;
+                      }
+                    }}
+                    className="w-full h-40 object-cover aspect-[16/9]"
+                  />
+                  <span className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-[#ECE6DC] text-[10px] font-medium text-[#222222]">
+                    Vista previa 16:9
+                  </span>
+                </div>
+
+                <div className="inline-flex p-1 rounded-full bg-[#FAF8F4] border border-[#ECE6DC]">
+                  {[
+                    { id: 'upload', label: 'Subir WebP' },
+                    { id: 'gallery', label: 'Galería' },
+                    { id: 'url', label: 'Pegar URL' },
+                  ].map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setHeroImageMode(mode.id)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
+                        heroImageMode === mode.id
+                          ? 'bg-[#222222] text-white'
+                          : 'text-[#6B655E] hover:text-[#222222]'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+
+                {heroImageMode === 'upload' && (
+                  <label className="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#DFD6C7] rounded-2xl p-4 bg-[#FAF8F4]/50 cursor-pointer hover:border-[#C38E39] transition-colors">
+                    <Upload className="w-5 h-5 text-[#C38E39]" />
+                    <span className="text-xs font-medium text-[#222222] text-center">
+                      {uploadingHeroImage
+                        ? 'Convirtiendo a WebP y subiendo...'
+                        : 'Elige una foto (WebP, PNG o JPG)'}
+                    </span>
+                    <span className="text-[11px] text-[#6B655E]">
+                      Recomendado: horizontal 16:9 (ej. 1600×900 px)
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/webp,image/png,image/jpeg,image/*"
+                      onChange={handleHeroImageUpload}
+                      disabled={uploadingHeroImage}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+
+                {heroImageMode === 'gallery' && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {GALLERY_IMAGES.map((img) => {
+                      const active = (settingsForm.hero_image_url || HERO_IMAGE) === img.url;
+                      return (
+                        <button
+                          key={img.url}
+                          type="button"
+                          onClick={() =>
+                            setSettingsForm((prev) => ({ ...prev, hero_image_url: img.url }))
+                          }
+                          className={`group rounded-xl overflow-hidden border p-1 text-left transition-all ${
+                            active
+                              ? 'border-[#C38E39] bg-[#FAF8F4] ring-1 ring-[#C38E39]'
+                              : 'border-[#ECE6DC] hover:border-[#C38E39]/60'
+                          }`}
+                        >
+                          <img
+                            src={img.url}
+                            alt={img.label}
+                            className="w-full h-14 object-cover rounded-lg bg-[#FAF8F4]"
+                          />
+                          <p className="text-[10px] font-medium text-[#222222] truncate mt-1 px-0.5">
+                            {img.label}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {heroImageMode === 'url' && (
+                  <div>
+                    <input
+                      type="text"
+                      value={settingsForm.hero_image_url || ''}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({
+                          ...prev,
+                          hero_image_url: e.target.value,
+                        }))
+                      }
+                      placeholder="https://... o /images/hero-coleccion.webp"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#ECE6DC] bg-[#FAF8F4]/50 text-xs focus:outline-none focus:border-[#C38E39] focus:bg-white"
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={savingSettings || uploadingHeroImage}
+                    onClick={() => handleSaveHeroImage(HERO_IMAGE)}
+                    className="px-3.5 py-2 rounded-full border border-[#ECE6DC] text-xs font-medium text-[#6B655E] hover:text-[#222222] hover:border-[#222222]/30 transition-colors disabled:opacity-60"
+                  >
+                    Restaurar original
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingSettings || uploadingHeroImage}
+                    onClick={() => handleSaveHeroImage()}
+                    className="px-5 py-2 rounded-full bg-[#222222] text-white text-xs font-medium hover:bg-[#C38E39] transition-colors disabled:opacity-60"
+                  >
+                    {savingSettings ? 'Guardando...' : 'Guardar portada'}
+                  </button>
+                </div>
+              </div>
+
               {/* Tarjeta Migración a Supabase */}
               <div className="bg-white rounded-3xl border border-[#ECE6DC] p-6 space-y-4">
                 <div className="flex items-center gap-2.5">

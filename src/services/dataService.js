@@ -91,6 +91,16 @@ function normalizeCategory(c) {
   };
 }
 
+function normalizeSettings(s) {
+  if (!s) return DEFAULT_SETTINGS;
+  const rawHero = String(s.hero_image_url || '').trim();
+  return {
+    ...DEFAULT_SETTINGS,
+    ...s,
+    hero_image_url: rawHero ? normalizeImageUrl(rawHero) : DEFAULT_SETTINGS.hero_image_url,
+  };
+}
+
 function escapeSql(val) {
   if (val === null || val === undefined) return 'NULL';
   return `'${String(val).replace(/'/g, "''")}'`;
@@ -107,8 +117,8 @@ function generateClientSqlExport(products, settings, categories = []) {
 
   if (settings) {
     lines.push(
-      'INSERT INTO public.store_settings (id, store_name, whatsapp_number, whatsapp_greeting, announcement_text, schedule_text, location_text, legal_name, ruc, legal_address, contact_email, coverage_area, same_day_cutoff, return_window_days, tax_receipt_info)',
-      `VALUES (1, ${escapeSql(settings.store_name)}, ${escapeSql(settings.whatsapp_number)}, ${escapeSql(settings.whatsapp_greeting)}, ${escapeSql(settings.announcement_text)}, ${escapeSql(settings.schedule_text)}, ${escapeSql(settings.location_text)}, ${escapeSql(settings.legal_name)}, ${escapeSql(settings.ruc)}, ${escapeSql(settings.legal_address)}, ${escapeSql(settings.contact_email)}, ${escapeSql(settings.coverage_area)}, ${escapeSql(settings.same_day_cutoff)}, ${escapeSql(settings.return_window_days)}, ${escapeSql(settings.tax_receipt_info)})`,
+      'INSERT INTO public.store_settings (id, store_name, whatsapp_number, whatsapp_greeting, announcement_text, schedule_text, location_text, hero_image_url, legal_name, ruc, legal_address, contact_email, coverage_area, same_day_cutoff, return_window_days, tax_receipt_info)',
+      `VALUES (1, ${escapeSql(settings.store_name)}, ${escapeSql(settings.whatsapp_number)}, ${escapeSql(settings.whatsapp_greeting)}, ${escapeSql(settings.announcement_text)}, ${escapeSql(settings.schedule_text)}, ${escapeSql(settings.location_text)}, ${escapeSql(settings.hero_image_url || DEFAULT_SETTINGS.hero_image_url)}, ${escapeSql(settings.legal_name)}, ${escapeSql(settings.ruc)}, ${escapeSql(settings.legal_address)}, ${escapeSql(settings.contact_email)}, ${escapeSql(settings.coverage_area)}, ${escapeSql(settings.same_day_cutoff)}, ${escapeSql(settings.return_window_days)}, ${escapeSql(settings.tax_receipt_info)})`,
       'ON CONFLICT (id) DO UPDATE SET',
       '  store_name = EXCLUDED.store_name,',
       '  whatsapp_number = EXCLUDED.whatsapp_number,',
@@ -116,6 +126,7 @@ function generateClientSqlExport(products, settings, categories = []) {
       '  announcement_text = EXCLUDED.announcement_text,',
       '  schedule_text = EXCLUDED.schedule_text,',
       '  location_text = EXCLUDED.location_text,',
+      '  hero_image_url = EXCLUDED.hero_image_url,',
       '  legal_name = EXCLUDED.legal_name,',
       '  ruc = EXCLUDED.ruc,',
       '  legal_address = EXCLUDED.legal_address,',
@@ -224,7 +235,7 @@ export async function getStoreData({ includeInactive = false } = {}) {
         categories: !catErr && Array.isArray(categories)
           ? categories.map(normalizeCategory)
           : DEFAULT_CATEGORIES,
-        settings: settingsRow || DEFAULT_SETTINGS,
+        settings: normalizeSettings(settingsRow),
         source: 'supabase',
       };
     } catch {
@@ -249,7 +260,7 @@ export async function getStoreData({ includeInactive = false } = {}) {
       categories: Array.isArray(categories)
         ? categories.map(normalizeCategory)
         : DEFAULT_CATEGORIES,
-      settings: settings || DEFAULT_SETTINGS,
+      settings: normalizeSettings(settings),
       source: 'local',
     };
   } catch {
@@ -481,9 +492,13 @@ export async function deleteCategory(id) {
 }
 
 export async function updateStoreSettings(payload) {
+  const rawHero = String(payload.hero_image_url || '').trim();
   const cleanPayload = {
     ...payload,
     whatsapp_number: sanitizePhone(payload.whatsapp_number),
+    hero_image_url: rawHero
+      ? normalizeImageUrl(rawHero)
+      : DEFAULT_SETTINGS.hero_image_url,
   };
 
   if (DATA_PROVIDER === 'supabase') {
@@ -493,13 +508,14 @@ export async function updateStoreSettings(payload) {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data;
+    return normalizeSettings(data);
   }
 
-  return apiRequest('/api/settings', {
+  const data = await apiRequest('/api/settings', {
     method: 'PUT',
     body: JSON.stringify(cleanPayload),
   });
+  return normalizeSettings(data);
 }
 
 export async function uploadProductImage(file) {
