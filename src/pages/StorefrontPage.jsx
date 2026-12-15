@@ -215,6 +215,22 @@ export default function StorefrontPage() {
     return () => observer.disconnect();
   }, []);
 
+  // Bloquear scroll de fondo y cerrar con Escape cuando el menú lateral móvil está abierto
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   const scrollToSection = (sectionId) => {
     setMobileMenuOpen(false);
     const el = document.getElementById(sectionId);
@@ -470,42 +486,83 @@ export default function StorefrontPage() {
                 </div>
               </div>
             )}
-
-            {/* Menú móvil */}
-            {mobileMenuOpen && (
-              <div className="md:hidden py-3 border-t border-[#ECE6DC] grid grid-cols-2 gap-2 text-sm font-medium">
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('coleccion')}
-                  className="text-left px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] hover:text-[#C38E39]"
-                >
-                  Colección
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('categorias')}
-                  className="text-left px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] hover:text-[#C38E39]"
-                >
-                  Categorías
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('como-comprar')}
-                  className="text-left px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] hover:text-[#C38E39]"
-                >
-                  Cómo Comprar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('nosotros')}
-                  className="text-left px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] hover:text-[#C38E39]"
-                >
-                  Boutique
-                </button>
-              </div>
-            )}
           </div>
         </header>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* NAVBAR LATERAL MÓVIL SUPERPUESTO (ANIMACIÓN APARECER / DESAPARECER)  */}
+      {/* ==================================================================== */}
+      <div
+        className={`fixed inset-0 z-50 md:hidden ${
+          mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+        aria-hidden={!mobileMenuOpen}
+      >
+        {/* Fondo semitransparente: clic en el espacio vacío cierra el menú */}
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className={`absolute inset-0 bg-[#222222]/45 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${
+            mobileMenuOpen ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+
+        {/* Panel lateral izquierdo con animación de surgimiento */}
+        <aside
+          className={`relative h-full w-[78%] max-w-[300px] bg-white border-r border-[#ECE6DC] shadow-2xl flex flex-col justify-between transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            mobileMenuOpen ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0'
+          }`}
+        >
+          <div>
+            <div className="px-5 py-4 border-b border-[#ECE6DC] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <AldamiLogo variant="light" idSuffix="drawer" className="w-10 h-10 shrink-0" />
+                <div className="leading-none">
+                  <span className="font-serif-display text-xl font-semibold tracking-wide text-[#222222] block">
+                    Aldami
+                  </span>
+                  <span className="text-[9px] tracking-[0.3em] uppercase text-[#C38E39] font-medium block mt-0.5">
+                    DETALLES
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-2 rounded-full text-[#6B655E] hover:bg-[#FAF8F4] hover:text-[#222222] transition-colors"
+                aria-label="Cerrar menú"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <nav className="p-4 space-y-2" aria-label="Navegación móvil">
+              {[
+                { id: 'coleccion', label: 'Colección' },
+                { id: 'categorias', label: 'Categorías' },
+                { id: 'como-comprar', label: 'Cómo Comprar' },
+                { id: 'nosotros', label: 'Boutique' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => scrollToSection(item.id)}
+                  className="w-full flex items-center justify-between px-4 py-3.5 rounded-2xl bg-[#FAF8F4]/70 border border-transparent hover:border-[#ECE6DC] hover:bg-[#FAF8F4] text-left text-sm font-medium text-[#222222] hover:text-[#C38E39] transition-all"
+                >
+                  <span>{item.label}</span>
+                  <ChevronRight className="w-4 h-4 text-[#C38E39]" />
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          <div className="p-5 border-t border-[#ECE6DC] bg-[#FAF8F4]/60">
+            <p className="text-[11px] text-[#6B655E] leading-relaxed">
+              Peluches y llaveros exclusivos con lazo dorado y tarjeta incluida.
+            </p>
+          </div>
+        </aside>
       </div>
 
       {/* Espaciador exacto para el header fijo */}
