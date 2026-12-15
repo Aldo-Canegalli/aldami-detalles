@@ -531,6 +531,20 @@ export default function StorefrontPage() {
                 <span className="italic gold-gradient-text font-normal">estilo</span>.
               </h1>
 
+              {/* Imagen Hero visible solo en celulares/tablets justo debajo del título */}
+              <div className="lg:hidden relative rounded-3xl overflow-hidden border border-[#ECE6DC] shadow-[0_18px_45px_-20px_rgba(34,34,34,0.16)] bg-[#FAF8F4]">
+                <img
+                  src={settings.hero_image_url || HERO_IMAGE}
+                  alt="Peluches suaves, conejito marfil y llaveros mini osito de Aldami Detalles"
+                  onError={(e) => {
+                    if (!e.currentTarget.src.endsWith(HERO_IMAGE)) {
+                      e.currentTarget.src = HERO_IMAGE;
+                    }
+                  }}
+                  className="w-full h-auto object-cover aspect-[16/10] sm:aspect-[16/9]"
+                />
+              </div>
+
               <p className="text-[#6B655E] text-sm sm:text-base leading-relaxed max-w-lg">
                 En <strong>Aldami Detalles</strong> elegimos peluches ultrasuaves y llaveros mini
                 peluche listos para sorprender: con lazo satinado, tarjeta dedicatoria a tu gusto y
@@ -580,8 +594,8 @@ export default function StorefrontPage() {
               </div>
             </div>
 
-            {/* Imagen Hero WebP + Sello circular con logo SVG */}
-            <div className="lg:col-span-7 relative">
+            {/* Imagen Hero WebP + Sello circular con logo SVG (solo escritorio lg+) */}
+            <div className="hidden lg:block lg:col-span-7 relative">
               <div className="relative rounded-3xl overflow-hidden border border-[#ECE6DC] shadow-[0_24px_60px_-24px_rgba(34,34,34,0.16)] bg-[#FAF8F4]">
                 <img
                   src={settings.hero_image_url || HERO_IMAGE}
